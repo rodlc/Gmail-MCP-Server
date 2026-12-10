@@ -342,7 +342,7 @@ const SendEmailSchema = z.object({
     cc: z.array(z.string()).optional().describe("List of CC recipients"),
     bcc: z.array(z.string()).optional().describe("List of BCC recipients"),
     threadId: z.string().optional().describe("Thread ID to reply to"),
-    inReplyTo: z.string().optional().describe("Message being replied to: its Gmail message ID or its RFC Message-ID. Omit it with threadId to reply to the last message of the thread"),
+    inReplyTo: z.string().optional().describe("Message being replied to: its Gmail message ID or its RFC Message-ID. Omit it with threadId to reply to the last message of the thread, drafts and emoji reactions skipped"),
     attachments: z.array(z.string()).optional().describe("List of file paths to attach to the email"),
 });
 

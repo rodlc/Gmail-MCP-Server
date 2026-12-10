@@ -21,6 +21,7 @@ import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { createEmailMessage, createEmailWithNodemailer } from "./utl.js";
 import { withSendAs, listSendAsAddresses } from "./signature.js";
+import { resolveReplyHeaders } from "./reply-headers.js";
 import { createLabel, updateLabel, deleteLabel, listLabels, getOrCreateLabel } from "./label-manager.js";
 import { createFilter, listFilters, getFilter, deleteFilter, filterTemplates } from "./filter-manager.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -259,7 +260,7 @@ const SendEmailSchema = z.object({
     cc: z.array(z.string()).optional().describe("List of CC recipients"),
     bcc: z.array(z.string()).optional().describe("List of BCC recipients"),
     threadId: z.string().optional().describe("Thread ID to reply to"),
-    inReplyTo: z.string().optional().describe("Message ID being replied to"),
+    inReplyTo: z.string().optional().describe("Message being replied to: its Gmail message ID or its RFC Message-ID. Omit it with threadId to reply to the last message of the thread, drafts and emoji reactions skipped"),
     attachments: z.array(z.string()).optional().describe("List of file paths to attach to the email"),
 });
 const DeleteDraftSchema = z.object({
@@ -545,28 +546,7 @@ async function main() {
             let message;
             try {
                 validatedArgs = await withSendAs(gmail, validatedArgs);
-                // Auto-resolve In-Reply-To + References from threadId
-                if (validatedArgs.threadId && !validatedArgs.inReplyTo) {
-                    const thread = await gmail.users.threads.get({
-                        userId: 'me',
-                        id: validatedArgs.threadId,
-                        format: 'METADATA',
-                        metadataHeaders: ['Message-ID', 'References'],
-                    });
-                    // A draft is never the parent: replying to it hides the new draft from the thread view
-                    const messages = (thread.data.messages || []).filter((m) => !m.labelIds?.includes('DRAFT'));
-                    if (messages.length > 0) {
-                        const lastMsg = messages[messages.length - 1];
-                        const getHeader = (name) => lastMsg.payload?.headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value;
-                        const parentMsgId = getHeader('Message-ID');
-                        if (parentMsgId) {
-                            validatedArgs.inReplyTo = parentMsgId;
-                            const parentRefs = getHeader('References');
-                            validatedArgs.references = [parentRefs, parentMsgId]
-                                .filter(Boolean).join(' ');
-                        }
-                    }
-                }
+                validatedArgs = await resolveReplyHeaders(gmail, validatedArgs);
                 // Check if we have attachments
                 if (validatedArgs.attachments && validatedArgs.attachments.length > 0) {
                     // Use Nodemailer to create properly formatted RFC822 message
@@ -721,30 +701,9 @@ async function main() {
                 }
                 case "update_draft": {
                     const validatedArgs = UpdateDraftSchema.parse(args);
-                    const { draftId, ...messageArgs } = validatedArgs;
+                    const { draftId, ...draftArgs } = validatedArgs;
                     const gmail = getGmailAPI(validatedArgs.account);
-                    // Auto-resolve In-Reply-To + References (same logic as handleEmailAction)
-                    if (messageArgs.threadId && !messageArgs.inReplyTo) {
-                        const thread = await gmail.users.threads.get({
-                            userId: 'me',
-                            id: messageArgs.threadId,
-                            format: 'METADATA',
-                            metadataHeaders: ['Message-ID', 'References'],
-                        });
-                        // The draft being updated is the last thread message: it must not reply to itself
-                        const messages = (thread.data.messages || []).filter((m) => !m.labelIds?.includes('DRAFT'));
-                        if (messages.length > 0) {
-                            const lastMsg = messages[messages.length - 1];
-                            const getHeader = (name) => lastMsg.payload?.headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value;
-                            const parentMsgId = getHeader('Message-ID');
-                            if (parentMsgId) {
-                                messageArgs.inReplyTo = parentMsgId;
-                                const parentRefs = getHeader('References');
-                                messageArgs.references = [parentRefs, parentMsgId]
-                                    .filter(Boolean).join(' ');
-                            }
-                        }
-                    }
+                    const messageArgs = await resolveReplyHeaders(gmail, draftArgs);
                     const signedArgs = await withSendAs(gmail, messageArgs);
                     let message;
                     if (signedArgs.attachments && signedArgs.attachments.length > 0) {

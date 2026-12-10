@@ -19,6 +19,12 @@ function replyTo(parent: gmail_v1.Schema$Message): { inReplyTo?: string; referen
     };
 }
 
+function isReaction(part: gmail_v1.Schema$MessagePart | undefined): boolean {
+    if (!part) return false;
+    if (part.mimeType === 'text/vnd.google.email-reaction+json') return true;
+    return (part.parts || []).some(isReaction);
+}
+
 async function replyToGmailMessage(gmail: gmail_v1.Gmail, id: string): Promise<{ inReplyTo?: string; references?: string }> {
     let parent: gmail_v1.Schema$Message;
     try {
@@ -45,11 +51,10 @@ export async function resolveReplyHeaders<T extends ReplyArgs>(gmail: gmail_v1.G
     const thread = await gmail.users.threads.get({
         userId: 'me',
         id: args.threadId,
-        format: 'METADATA',
-        metadataHeaders: ['Message-ID', 'References'],
+        format: 'FULL',
     });
-    // A draft is never the parent: replying to it hides the new draft from the thread view
-    const messages = (thread.data.messages || []).filter(m => !m.labelIds?.includes('DRAFT'));
+    // Neither a draft nor a reaction is a parent: a draft replying to one is hidden from the thread view
+    const messages = (thread.data.messages || []).filter(m => !m.labelIds?.includes('DRAFT') && !isReaction(m.payload));
     if (messages.length === 0) return args;
     return { ...args, ...replyTo(messages[messages.length - 1]) };
 }
