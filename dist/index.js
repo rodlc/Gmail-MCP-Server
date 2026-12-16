@@ -274,6 +274,7 @@ const ReadEmailSchema = z.object({
     account: accountSchema,
     messageId: z.string().describe("ID of the email message to retrieve"),
     includeHeaders: z.boolean().optional().describe("Also return the authentication headers (Authentication-Results, ARC-Authentication-Results, Received-SPF, DKIM-Signature)"),
+    includeHtml: z.boolean().optional().describe("Also return the HTML part of the body"),
 });
 const SearchEmailsSchema = z.object({
     account: accountSchema,
@@ -765,6 +766,8 @@ async function main() {
                     // If we only have HTML content, add a note for the user
                     const contentTypeNote = !text && html ?
                         '[Note: This email is HTML-formatted. Plain text version not available.]\n\n' : '';
+                    const htmlBody = validatedArgs.includeHtml && text && html ?
+                        `\n\nHTML body:\n${html}` : '';
                     // Get attachment information
                     const attachments = [];
                     const processAttachmentParts = (part, path = '') => {
@@ -792,7 +795,7 @@ async function main() {
                         content: [
                             {
                                 type: "text",
-                                text: `Thread ID: ${threadId}\nSubject: ${subject}\nFrom: ${from}\nTo: ${to}\nDate: ${date}${authenticationHeaders}\n\n${contentTypeNote}${body}${attachmentInfo}`,
+                                text: `Thread ID: ${threadId}\nSubject: ${subject}\nFrom: ${from}\nTo: ${to}\nDate: ${date}${authenticationHeaders}\n\n${contentTypeNote}${body}${htmlBody}${attachmentInfo}`,
                             },
                         ],
                     };
