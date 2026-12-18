@@ -752,6 +752,7 @@ async function main() {
                     const subject = headers.find(h => h.name?.toLowerCase() === 'subject')?.value || '';
                     const from = headers.find(h => h.name?.toLowerCase() === 'from')?.value || '';
                     const to = headers.find(h => h.name?.toLowerCase() === 'to')?.value || '';
+                    const cc = headers.find(h => h.name?.toLowerCase() === 'cc')?.value || '';
                     const date = headers.find(h => h.name?.toLowerCase() === 'date')?.value || '';
                     const threadId = response.data.threadId || '';
                     const authenticationHeaderNames = ['authentication-results', 'arc-authentication-results', 'received-spf', 'dkim-signature'];
@@ -795,7 +796,7 @@ async function main() {
                         content: [
                             {
                                 type: "text",
-                                text: `Thread ID: ${threadId}\nSubject: ${subject}\nFrom: ${from}\nTo: ${to}\nDate: ${date}${authenticationHeaders}\n\n${contentTypeNote}${body}${htmlBody}${attachmentInfo}`,
+                                text: `Thread ID: ${threadId}\nSubject: ${subject}\nFrom: ${from}\nTo: ${to}${cc ? `\nCc: ${cc}` : ''}\nDate: ${date}${authenticationHeaders}\n\n${contentTypeNote}${body}${htmlBody}${attachmentInfo}`,
                             },
                         ],
                     };
